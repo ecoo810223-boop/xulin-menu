@@ -556,12 +556,15 @@ return '<button type="button" class="chip' + (remarkSet[r]? " on": "") + '" data
 bindSheet();
 }
 
-function renderDone(text) {
+function renderDone(text, pushOk) {
 sheetMode = "done";
+var hint = pushOk === true
+? '<p>已经发给大厨了，坐等开饭吧。<br />下面是这张订单，留着对照也行。</p>'
+: '<p>把下面这张订单复制下来，发给大厨，<br />就可以坐等开饭了。</p>';
 sheet.innerHTML = '<div class="done-box">' +
 '<svg width="52" height="52" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10.5" stroke="#bf3b1d" stroke-width="1.6"/><path d="M7.5 12.5l3 3L16.5 9" stroke="#bf3b1d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
 '<p class="big">下单成功！</p>' +
-'<p>把下面这张订单复制下来，发给大厨，<br />就可以坐等开饭了。</p></div>' +
+hint + '</div>' +
 '<div class="order-text" id="orderText"></div>' +
 '<div class="sheet-actions">' +
 '<button class="btn btn-ghost" type="button" id="closeSheet">关闭</button>' +
@@ -585,7 +588,16 @@ if (place) {
 place.addEventListener("click", function () {
 var noteEl = document.getElementById("extraNote");
 var text = buildOrderText(noteEl? noteEl.value.trim(): "");
-renderDone(text);
+place.disabled = true;
+var finished = false;
+function finish(ok) { if (!finished) { finished = true; place.disabled = false; renderDone(text, ok); } }
+var timer = setTimeout(function () { finish(false); }, 8000);
+try {
+fetch("/api/order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: text }) })
+.then(function (r) { return r.json().catch(function () { return {}; }); })
+.then(function (d) { clearTimeout(timer); finish(d && d.ok === true); })
+.catch(function () { clearTimeout(timer); finish(false); });
+} catch (err) { clearTimeout(timer); finish(false); }
 });
 }
 var copy = document.getElementById("copyOrder");
